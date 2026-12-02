@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watchtower</title>
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23101B26'/%3E%3Cpath d='M12 9h8v4h-1l1.5 12h-9L13 13h-1z' fill='%23F2B84B'/%3E%3C/svg%3E">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Watchtower">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="theme-color" content="#141414">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="top-inner">
+      <a class="brand" href="/" aria-label="Watchtower home">
+        <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="7" fill="currentColor"/><path d="M12 9h8v4h-1l1.5 12h-9L13 13h-1z" fill="var(--lamp)"/></svg>
+        <span>Watchtower</span>
+      </a>
+      <label class="search">
+        <span class="sr">Search headlines</span>
+        <input id="q" type="search" placeholder="Search headlines, or several with commas  ( / )" autocomplete="off" spellcheck="false">
+      </label>
+      <button id="open-topics" class="btn" type="button">Topics</button>
+    </div>
+    <div class="top-inner sub">
+      <nav class="tabs" role="tablist" aria-label="View">
+        <button role="tab" data-view="foryou" type="button">For you</button>
+        <button role="tab" data-view="latest" type="button">Latest</button>
+        <button role="tab" data-view="saved" type="button">Saved <span id="saved-count" class="count"></span></button>
+      </nav>
+      <a id="report-link" class="report-link" href="#report" title="Your Watchtower Report: what you've been reading">Report</a>
+      <div class="sub-right">
+        <div class="sources" id="sources" aria-label="Sources"></div>
+        <button id="refresh" class="btn ghost" type="button" title="Fetch the newest headlines">Refresh</button>
+      </div>
+    </div>
+    <div class="top-inner tick-row">
+      <div id="ticker" class="ticker" role="region" aria-label="Prices" hidden>
+        <div class="ticker-track"><div id="ticker-run" class="ticker-run"></div></div>
+      </div>
+      <button id="tick-edit" class="tick-edit" type="button" title="Add or change ticker prices" aria-label="Add or change ticker prices">+</button>
+    </div>
+  </header>
+
+  <main>
+    <p id="notice" class="notice" role="status" hidden></p>
+    <div class="meta-row">
+      <p id="meta" class="meta"></p>
+      <span id="search-status" class="meta" role="status"></span>
+      <button id="follow-search" class="link" type="button" hidden></button>
+    </div>
+    <ol id="list" class="list"></ol>
+    <p id="empty" class="empty" hidden></p>
+    <section id="report" class="report" aria-labelledby="report-title" hidden></section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+    <span id="toast-text"></span>
+    <button id="toast-action" type="button" hidden></button>
+  </div>
+
+  <dialog id="topics" aria-labelledby="topics-title">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2 id="topics-title">Topics</h2>
+        <button id="close-topics" class="btn ghost" type="button">Done</button>
+      </div>
+
+      <form id="follow-form" class="follow-form" autocomplete="off">
+        <label class="sr" for="follow-input">Enter a topic to follow</label>
+        <input id="follow-input" type="text" maxlength="120" placeholder="Enter a topic to follow">
+        <button class="btn solid" type="submit">Follow</button>
+      </form>
+      <p id="follow-note" class="hint" hidden></p>
+
+      <section>
+        <h3>Following</h3>
+        <ul id="follow-list" class="topic-list"></ul>
+        <p id="follow-empty" class="hint">Nothing followed yet. Stories that match a followed topic rise in For you, and Watchtower checks Google News for new ones. Separate topics with commas.</p>
+      </section>
+
+      <section>
+        <h3>Learned from your votes</h3>
+        <ul id="learned-list" class="topic-list"></ul>
+        <p id="learned-empty" class="hint">Vote a story up or down and the topics in its headline (like “Gaza ceasefire” or “hospital cyberattacks”) show up here. Headlines with no clear topic only count for that story.</p>
+        <button id="reset-learned" class="link" type="button" hidden>Forget all learned topics</button>
+        <div id="legacy" class="legacy" hidden>
+          <p class="hint" id="legacy-text"></p>
+          <button id="clear-legacy" class="link" type="button">Clear old learned words</button>
+        </div>
+      </section>
+
+      <section id="tick-section">
+        <h3>Price ticker</h3>
+        <form id="tick-form" class="follow-form" autocomplete="off">
+          <label class="sr" for="tick-input">Add a price to the ticker</label>
+          <input id="tick-input" type="text" maxlength="80" placeholder="Add AAPL, gold, oil, gas…" autocapitalize="characters" spellcheck="false">
+          <button class="btn solid" type="submit">Add</button>
+        </form>
+        <p id="tick-note" class="hint" role="status" hidden></p>
+        <ul id="tick-list" class="topic-list"></ul>
+        <p id="tick-empty" class="hint" hidden>The ticker is off. Add a price to bring it back.</p>
+        <p class="hint">Stock and fund prices are about 15 minutes delayed. Gas is the US average for regular unleaded, updated weekly.</p>
+        <button id="tick-reset" class="link" type="button" hidden>Reset to SPY, gold and gas</button>
+      </section>
+
+      <section>
+        <h3>Saved in this browser</h3>
+        <p class="hint">Follows, votes and bookmarks live in this browser only for now. Clearing site data removes them.</p>
+        <button id="reset-all" class="link danger" type="button">Clear everything</button>
+      </section>
+    </div>
+  </dialog>
+
+  <div class="donate" id="donate" hidden>
+    <div id="donate-card" class="donate-card" role="dialog" aria-labelledby="donate-title" hidden>
+      <div class="donate-head">
+        <p id="donate-title" class="donate-title">Support Watchtower</p>
+        <button id="donate-x" class="bubble-x" type="button" aria-label="Close">×</button>
+      </div>
+      <p class="donate-hint">Watchtower is free. If it’s useful to you, a tip helps keep it going.</p>
+      <a id="donate-link" class="donate-kofi" href="#" target="_blank" rel="noopener">Tip on Ko-fi ↗</a>
+    </div>
+    <button id="donate-btn" class="donate-btn" type="button" aria-expanded="false" aria-controls="donate-card">♥ Donate</button>
+  </div>
+
+  <script src="/config.js"></script>
+  <script src="/topics.js"></script>
+  <script src="/core.js"></script>
+  <script src="/report.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

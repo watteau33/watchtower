@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "echo 'Watchtower has no runtime dependencies'",
+  "buildCommand": "",
+  "outputDirectory": "public",
+  "functions": {
+    "api/headlines.js": { "maxDuration": 15 },
+    "api/search.js": { "maxDuration": 20 },
+    "api/preview.js": { "maxDuration": 30 },
+    "api/ticker.js": { "maxDuration": 15 }
+  }
+}

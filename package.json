@@ -1,0 +1,18 @@
+{
+  "name": "watchtower",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Personal news reader: Drudge Report, NPR and PBS NewsHour in one fast list.",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test test/unit/*.test.js",
+    "test:e2e": "node test/e2e.js",
+    "check:live": "node scripts/check-live.js",
+    "check:previews": "node scripts/sample-previews.js"
+  }
+}
