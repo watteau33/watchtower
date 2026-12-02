@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+    "framework": null,
   "installCommand": "echo 'Watchtower has no runtime dependencies'",
   "buildCommand": "",
   "outputDirectory": "public",
