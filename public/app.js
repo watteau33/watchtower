@@ -136,6 +136,13 @@
     const before = Object.keys(p.firstSeen).length;
     const ordered = order(pool(), p, now);
     let out = { local: ordered, fresh: [] };
+    // Less hides related stories from For you and Latest. A search still finds them, since it asks for them by name.
+    if (!S.query) {
+      const why = WT.lessFilter(p, now);
+      const hidden = [];
+      const kept = ordered.filter((it) => { const w = why(it); if (w) hidden.push(w); return !w; });
+      out = { local: S.showLess ? ordered : kept, fresh: [], hidden };
+    }
     if (S.query) {
       const g = googleFor(S.query);
       const matched = new Set(WT.search(ordered, S.query));
@@ -324,6 +331,27 @@
     }
   }
 
+  /** "12 stories hidden by Less: tariffs, Elon Musk. Show · Manage" */
+  function renderLessLine(hidden) {
+    const box = $('less-line');
+    box.textContent = '';
+    box.hidden = !hidden.length;
+    if (!hidden.length) return;
+    const counts = new Map();
+    hidden.forEach((w) => counts.set(w, (counts.get(w) || 0) + 1));
+    const names = [...counts].sort((a, b) => b[1] - a[1]).map(([w]) => w);
+    const n = hidden.length;
+    const more = names.length > 3 ? ' and ' + (names.length - 3) + ' more' : '';
+    box.append(n + (n === 1 ? ' story' : ' stories') + (S.showLess ? ' normally hidden by Less: ' : ' hidden by Less: ') + names.slice(0, 3).join(', ') + more + '. ');
+    const show = el('button', 'link', S.showLess ? 'Hide them' : 'Show');
+    show.type = 'button';
+    show.addEventListener('click', () => { S.showLess = !S.showLess; render(); });
+    const manage = el('button', 'link', 'Manage');
+    manage.type = 'button';
+    manage.addEventListener('click', openTopics);
+    box.append(show, ' ', manage);
+  }
+
   function render() {
     renderTabs();
     renderSources();
@@ -337,7 +365,8 @@
     if (inReport) { $('empty').hidden = true; renderReport(); return; }
 
     const mode = S.prefs.view;
-    const { local: items, fresh } = currentItems();
+    const { local: items, fresh, hidden = [] } = currentItems();
+    renderLessLine(hidden);
     const list = $('list');
     list.textContent = '';
     const frag = document.createDocumentFragment();
@@ -365,6 +394,7 @@
       else if (mode === 'saved') empty.textContent = 'No saved stories yet. Use the bookmark on any headline to keep it here.';
       else if (!S.data) empty.textContent = S.loading ? 'Loading headlines…' : 'No headlines yet. Check that the Watchtower server is running, then refresh.';
       else if (S.data.sources.every((s) => s.status === 'down')) empty.textContent = 'Every source is down right now. Try Refresh in a minute.';
+      else if (hidden.length) empty.textContent = 'Every story here is hidden by your Less votes. Use Show above to see them.';
       else empty.textContent = 'All sources are switched off. Turn one back on above.';
     }
   }
@@ -412,7 +442,7 @@
     render();
   }
 
-  const followSig = () => S.prefs.follows.map(WT.topicKey).sort().join('|');
+  const followSig = () => WT.activeFollows(S.prefs).map(WT.topicKey).sort().join('|');
   function cacheFollows() {
     try {
       localStorage.setItem(FOLLOW_CACHE_KEY, JSON.stringify({ items: S.follow.items.slice(0, 100), via: S.follow.via, sig: S.follow.sig, fetchedAt: S.follow.fetchedAt }));
@@ -420,7 +450,7 @@
   }
 
   async function loadFollows(force) {
-    const terms = S.prefs.follows.slice(0, 10);
+    const terms = WT.activeFollows(S.prefs).slice(0, 10); // topics voted below zero are not searched for
     const sig = followSig();
     if (S.follow.loading) { S.follow.queued = true; return; }
     if (!terms.length) {
@@ -489,18 +519,49 @@
   }
 
   function onVote(it, value) {
+    const before = S.prefs.storyVotes[it.id] || 0;
     const r = WT.voteStory(S.prefs, it, value);
     save();
     const row = document.querySelector('.row[data-id="' + it.id + '"]');
     setPressed(row, 'up', r.vote === 1);
     setPressed(row, 'down', r.vote === -1);
     if (r.vote === 0) { toast('Vote removed.'); return; }
-    let text = (r.vote === 1 ? 'More like this' : 'Less like this');
+    if (r.vote === -1) { onLess(it, r, before); return; }
+    let text = 'More like this';
     if (r.topics.length) text += '. Learned: ' + r.topics.join(', ') + '.';
     else if (r.followed.length) text += '. Already following ' + r.followed.join(', ') + '.';
     else text += '. No clear topic in this headline, so only this story was marked.';
     // Don't move rows under the cursor; offer to re-rank instead.
     toast(text, S.prefs.view === 'foryou' ? { label: 'Re-rank now', fn: render } : null, 6000);
+  }
+
+  /** Less takes effect straight away: the story and others like it leave the list, with Undo. */
+  function onLess(it, r, before) {
+    const state = (label) => { const k = WT.topicKey(label); return S.prefs.learned[k] ? WT.lessState(k, S.prefs.learned[k]) : null; };
+    const gone = r.topics.filter((t) => state(t) === 'hidden');
+    const lower = r.topics.filter((t) => state(t) === 'lowered');
+    let text = gone.length ? 'Hiding stories about ' + gone.join(', ') + '.' : 'Hiding this story and others like it.';
+    if (lower.length) text += ' Fewer about ' + lower.join(', ') + '.';
+    const inFeed = !S.query && S.prefs.view !== 'saved';
+    if (inFeed) render();
+    if (r.followed.length) {
+      toast(text + ' You still follow ' + r.followed.join(', ') + '.', { label: 'Unfollow', fn: () => {
+        r.followed.forEach((f) => WT.removeFollow(S.prefs, f));
+        // With the follow gone, count this vote again, and hide what was just unfollowed.
+        WT.voteStory(S.prefs, it, -1);
+        WT.voteStory(S.prefs, it, -1);
+        r.followed.flatMap((f) => WT.topicsFor(f)).forEach((t) => WT.nudgeLearned(S.prefs, t.key, -1));
+        save();
+        render();
+        syncFollows();
+      } }, 9000);
+      return;
+    }
+    toast(text, { label: 'Undo', fn: () => {
+      if (S.prefs.storyVotes[it.id] === -1) WT.voteStory(S.prefs, it, before === 1 ? 1 : -1);
+      save();
+      render();
+    } }, 8000);
   }
 
   function onSave(it) {
@@ -550,7 +611,7 @@
     p.follows.forEach((f) => {
       const n = matchCount(f);
       fl.append(topicRow(
-        f, n + (n === 1 ? ' headline now' : ' headlines now'), p.topicVotes[f] || 0,
+        f, p.topicVotes[f] < 0 ? 'Paused and hidden' : n + (n === 1 ? ' headline now' : ' headlines now'), p.topicVotes[f] || 0,
         () => { WT.voteTopic(p, f, 1); save(); renderTopics(); },
         () => { WT.voteTopic(p, f, -1); save(); renderTopics(); },
         () => { WT.removeFollow(p, f); save(); renderTopics(); },
@@ -568,7 +629,7 @@
     learned.forEach(([k, e, v]) => {
       const n = e.votes.length;
       const row = topicRow(
-        e.label, null, v,
+        e.label, { hidden: 'Hidden', lowered: 'Pushed down' }[WT.lessState(k, e)] || null, v,
         () => { WT.nudgeLearned(p, k, 1); save(); renderTopics(); },
         () => { WT.nudgeLearned(p, k, -1); save(); renderTopics(); },
         () => { WT.forgetLearned(p, k); save(); renderTopics(); toast('Forgot ' + e.label + '. Your votes on those stories still count for the stories themselves.'); },
@@ -816,7 +877,8 @@
     items.push(...S.follow.items);
     for (const r of S.search.results) items.push(...r.items);
     for (const v of reportExtra.values()) items.push(...v);
-    return items;
+    const why = WT.lessFilter(S.prefs);
+    return items.filter((it) => !why(it)); // never suggest what you asked to see less of
   }
 
   function setReport(on) {
@@ -951,7 +1013,8 @@
     const subjects = rep.triggers.filter((x) => x.kind === 'crisis').map((x) => x.core);
     const lean = rep.triggers.find((x) => x.kind === 'lean');
     if (lean && rep.topics[0]) subjects.push(rep.topics[0].label);
-    const next = subjects.find((s) => !reportExtra.has(s));
+    const why = WT.lessFilter(S.prefs);
+    const next = subjects.find((s) => !reportExtra.has(s) && !why({ id: '', title: s }));
     if (next && reportFetches < 3) {
       reportFetches++;
       reportExtra.set(next, []);
@@ -1047,6 +1110,7 @@
     S.prefs.learned = {};
     WT.clearLegacyWords(S.prefs);
     S.prefs.storyVotes = {};
+    S.prefs.lessStories = [];
     save();
     renderTopics();
   });

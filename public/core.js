@@ -10,6 +10,8 @@
   const MAX_TOPIC_VOTE = 5; // per term
   const MAX_LEARNED_TOPICS = 200;
   const MAX_VOTES_PER_TOPIC = 25;
+  const MAX_LESS_STORIES = 150;
+  const LESS_STORY_MS = 21 * 24 * 36e5; // how long a "Less" story keeps hiding other headlines about the same event
 
   function defaultPrefs() {
     return {
@@ -19,6 +21,7 @@
       topicVotes: {}, // followed phrase -> integer nudge (older versions also stored single learned words here)
       learned: {}, // topic key -> { label, parts, head, adj, votes: [{ id, title, v, at }] }, learned from story votes
       storyVotes: {}, // story id -> 1 | -1
+      lessStories: [], // [{ id, title, at }] stories voted Less, so the same event from another source stays hidden too
       bookmarks: [], // full story objects, newest first
       firstSeen: {}, // story id -> ms, for sources that publish no timestamps
       hiddenSources: [], // source ids the user has switched off
@@ -61,6 +64,9 @@
     if (raw.storyVotes && typeof raw.storyVotes === 'object') {
       for (const [k, v] of Object.entries(raw.storyVotes)) if (v === 1 || v === -1) d.storyVotes[k] = v;
     }
+    d.lessStories = Array.isArray(raw.lessStories)
+      ? raw.lessStories.filter((s) => s && typeof s.id === 'string' && typeof s.title === 'string' && Number.isFinite(s.at)).slice(-MAX_LESS_STORIES)
+      : [];
     d.bookmarks = Array.isArray(raw.bookmarks)
       ? raw.bookmarks.filter((b) => b && typeof b.id === 'string' && typeof b.url === 'string' && typeof b.title === 'string')
       : [];
@@ -307,6 +313,9 @@
     if (next === 0) delete prefs.storyVotes[story.id];
     else prefs.storyVotes[story.id] = next;
 
+    prefs.lessStories = (prefs.lessStories || []).filter((s) => s.id !== story.id);
+    if (next === -1) prefs.lessStories = prefs.lessStories.concat({ id: story.id, title: story.title, at: now }).slice(-MAX_LESS_STORIES);
+
     // Take back this story's earlier contribution, then add the new one.
     for (const [k, e] of Object.entries(prefs.learned)) {
       const before = e.votes.length;
@@ -317,7 +326,8 @@
     const learned = [];
     const followed = [];
     for (const t of topicsFor(story.title)) {
-      if (isFollowing(prefs, t.label)) { followed.push(t.label); continue; }
+      const f = followFor(prefs, t);
+      if (f) { followed.push(f); continue; }
       if (next === 0) continue;
       const e = prefs.learned[t.key] || (prefs.learned[t.key] = { label: t.label, parts: t.parts, head: t.head, adj: 0, votes: [] });
       e.votes.push({ id: story.id, title: story.title, v: next, at: now });
@@ -364,6 +374,14 @@
 
   const isFollowing = (prefs, term) => prefs.follows.some((f) => topicKey(f) === topicKey(term));
 
+  /** The follow that already covers a topic, so "Trump" covers "Donald Trump" but "Gaza" doesn't cover "Gaza ceasefire". */
+  function followFor(prefs, topic) {
+    return prefs.follows.find((f) => topicKey(f) === topic.key || topicsFor(f).some((t) => t.key === topic.key)) || null;
+  }
+
+  /** Follows that are still wanted. Voting a follow below zero in Topics pauses it. */
+  const activeFollows = (prefs) => prefs.follows.filter((f) => !(prefs.topicVotes[f] < 0));
+
   /** Add one or more follows from text like "lead, bomb". Returns what was added and what was already followed. */
   function addFollows(prefs, input) {
     const added = [];
@@ -373,6 +391,12 @@
       else added.push(t);
     }
     prefs.follows.unshift(...added);
+    // Following something again ends an earlier "Less" of it.
+    for (const a of added) {
+      for (const k of [topicKey(a), ...topicsFor(a).map((t) => t.key)]) {
+        if (prefs.learned[k] && learnedScore(prefs.learned[k]) < 0) delete prefs.learned[k];
+      }
+    }
     return { added, duplicates };
   }
 
@@ -387,9 +411,97 @@
     gone.forEach((f) => delete prefs.topicVotes[f]);
   }
 
+  // ---- Less: hiding ---------------------------------------------------------
+  // "Less" hides the story, the subject it was about, and the same event from other sources.
+  // One vote on "Trump raises tariffs" hides tariffs and only pushes Donald Trump stories down, because one story
+  // is weak evidence against everyone in it. A second Less on that person or place hides it too.
+
+  const COMMON = new Set(('the and for are was has had its his her him she you our who why how not but all any can may one two out off now new say per via get got man men let set way day big top use ' +
+    'about after again against ahead along amid among another around back been before being below between both call calls came come comes could despite does down during each even ever every ' +
+    'first from gets give gives goes have here high into just keep keeps know last late later latest live made make makes many more most much must near need news next once only other over part people plan plans ' +
+    'report reports right said same says seen several should show shows since some still such take takes tell tells than that their them then there these they this those three through time today told took toward ' +
+    'under until update updates upon very want wants warn warns week well were what when where which while whose will with without would year years your').split(' '));
+
+  const eventCache = new Map();
+  function eventWords(title) {
+    let w = eventCache.get(title);
+    if (w) return w;
+    w = new Set(wordsOf(title).filter((x) => x.length >= 3 && !COMMON.has(x)).map(singular));
+    if (eventCache.size > 4000) eventCache.clear();
+    eventCache.set(title, w);
+    return w;
+  }
+
+  /** Two headlines about the same event: at least 3 telling words in common, and half of the shorter headline's. */
+  function sameEvent(a, b) {
+    const x = eventWords(a);
+    const y = eventWords(b);
+    let n = 0;
+    for (const w of x) if (y.has(w)) n++;
+    return n >= 3 && n * 2 >= Math.min(x.size, y.size);
+  }
+
+  const subjectCache = new Map();
+  const keysCache = new Map();
+  function topicKeysOf(title) {
+    let k = keysCache.get(title);
+    if (k) return k;
+    k = topicsFor(title).map((t) => t.key);
+    if (keysCache.size > 4000) keysCache.clear();
+    keysCache.set(title, k);
+    return k;
+  }
+  /** Two topics in common ("Russia" and "Ukraine") make two headlines related, even when each topic alone is too broad. */
+  const sharesTopics = (a, b) => {
+    const y = topicKeysOf(b);
+    return topicKeysOf(a).filter((k) => y.includes(k)).length >= 2;
+  };
+
+  /**
+   * The topics a headline is mainly about: its subjects ("tariffs"), else its less common names ("G20"),
+   * else the one person or place it names. Several broad names and nothing else ("China", "Donald Trump") gives none.
+   */
+  function mainTopicKeys(title) {
+    let k = subjectCache.get(title);
+    if (k) return k;
+    const all = topicsFor(title);
+    const subjects = all.filter((t) => Topics.isSubject(t));
+    const names = all.filter((t) => !Topics.isBroad(t));
+    k = new Set((subjects.length ? subjects : names.length ? names : all.length === 1 ? all : []).map((t) => t.key));
+    if (subjectCache.size > 4000) subjectCache.clear();
+    subjectCache.set(title, k);
+    return k;
+  }
+
+  /** What Less has done to a learned topic: 'hidden', 'lowered', or null when its score isn't below zero. */
+  function lessState(key, e) {
+    const score = learnedScore(e);
+    if (score >= 0) return null;
+    if (score <= -2 || e.adj < 0) return 'hidden';
+    return e.votes.some((v) => v.v < 0 && mainTopicKeys(v.title).has(key)) ? 'hidden' : 'lowered';
+  }
+
+  /** A function that says why a story is hidden by Less (a short label), or null if it isn't. */
+  function lessFilter(prefs, now = Date.now()) {
+    const topics = Object.entries(prefs.learned || {})
+      .filter(([k, e]) => lessState(k, e) === 'hidden')
+      .map(([, e]) => ({ e, wide: learnedScore(e) <= -2 })); // a repeated Less on "Gaza ceasefire" covers all of Gaza
+    const paused = prefs.follows.filter((f) => prefs.topicVotes[f] < 0);
+    const events = (prefs.lessStories || []).filter((s) => now - s.at < LESS_STORY_MS);
+    return (item) => {
+      for (const { e, wide } of topics) {
+        const m = Topics.topicMatch(e, item.title);
+        if (m === 'full' || (m && wide)) return e.label;
+      }
+      for (const f of paused) if (matches(f, item.title) || (item.via || []).some((v) => topicKey(v) === topicKey(f))) return f;
+      if (prefs.storyVotes[item.id] === -1 || events.some((s) => s.id === item.id || sameEvent(s.title, item.title) || sharesTopics(s.title, item.title))) return 'stories you marked Less';
+      return null;
+    };
+  }
+
   // ---- ranking --------------------------------------------------------------
 
-  const W = { recency: 3, halfLifeH: 12, follow: 4, followCap: 8, topic: 0.9, topicCap: 6, story: 2.5 };
+  const W = { recency: 3, halfLifeH: 12, follow: 4, followCap: 8, topic: 0.9, topicCap: 6, less: 3, story: 2.5 };
 
   /**
    * Score one story. `item.t` is its sort time (ms) and `item.approx` marks times Watchtower
@@ -401,20 +513,24 @@
       : W.recency * Math.exp(-Math.max(0, now - item.t) / 36e5 / W.halfLifeH);
 
     const via = item.via || [];
-    const hits = prefs.follows.filter((f) => matches(f, item.title) || via.some((v) => topicKey(v) === topicKey(f)));
+    const hits = activeFollows(prefs).filter((f) => matches(f, item.title) || via.some((v) => topicKey(v) === topicKey(f)));
     const follow = Math.min(hits.length * W.follow, W.followCap);
 
     let votes = 0;
+    let less = 0; // learned topics below zero pull much harder than the ones above it
     for (const [term, v] of Object.entries(prefs.topicVotes)) if (v && matches(term, item.title)) votes += v;
     // Learned topics: full weight when the whole topic matches ("Gaza ceasefire"), half when only its core does ("Gaza").
     for (const e of Object.values(prefs.learned || {})) {
       const m = Topics.topicMatch(e, item.title);
-      if (m) votes += learnedScore(e) * (m === 'full' ? 1 : 0.5);
+      if (!m) continue;
+      const v = learnedScore(e) * (m === 'full' ? 1 : 0.5);
+      if (v < 0) less += v;
+      else votes += v;
     }
-    const topic = Math.max(-W.topicCap, Math.min(W.topicCap, votes)) * W.topic;
+    const topic = Math.max(-W.topicCap, Math.min(W.topicCap, votes)) * W.topic + Math.max(-W.topicCap, less) * W.less;
 
     const story = (prefs.storyVotes[item.id] || 0) * W.story;
-    return { score: recency + follow + topic + story, follows: hits, topicVotes: votes };
+    return { score: recency + follow + topic + story, follows: hits, topicVotes: votes + less };
   }
 
   /** Attach sort time. Undated stories use the moment Watchtower first saw them. Mutates prefs.firstSeen. */
@@ -497,6 +613,7 @@
   return {
     STORAGE_KEY, defaultPrefs, keepPrevious, retryLabel, sanitizePrefs, matches, topicKey, topicsFor, learnedScore, nudgeLearned, forgetLearned, legacyWords, clearLegacyWords, parseTerms, queryVariants, searchQuery,
     normalizeUrl, titleKey, itemKeys, dedupe, isFollowing, tickerOf,
+    lessFilter, lessState, sameEvent, activeFollows,
     voteStory, voteTopic, addFollow, addFollows, removeFollow,
     scoreItem, withTimes, pruneFirstSeen, rank, latest, search, timeAgo,
   };

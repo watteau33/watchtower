@@ -286,6 +286,18 @@
     return out.slice(0, max).map((t) => ({ core: t.label, components: [t.label], ...t }));
   }
 
+  const SUBJECTS = new Set(ISSUES.filter((i) => !i.org).map((i) => i.label));
+  /** Is this topic about a subject ("tariffs", "Gaza ceasefire"), rather than only a person, place or agency? */
+  function isSubject(topic) {
+    return (topic.components || [topic.label]).some((c) => SUBJECTS.has(c));
+  }
+
+  const BROAD = new Set([...PLACES, ...PEOPLE].map((p) => p[0]).concat(ISSUES.filter((i) => i.org).map((i) => i.label)));
+  /** A person, place or agency that is in the news all the time ("Donald Trump", "China"), so one story says little about it. */
+  function isBroad(topic) {
+    return !isSubject(topic) && BROAD.has(topic.label);
+  }
+
   /** Does one part (a list of spellings) occur in a headline? */
   function partMatches(spellings, title) {
     const tokens = tokenize(title);
@@ -301,5 +313,5 @@
     return null;
   }
 
-  return { extract, topicMatch, partMatches, tokenize, isSentenceCase, _lists: { PLACES, ISSUES, PEOPLE, QUALIFIERS } };
+  return { extract, isSubject, isBroad, topicMatch, partMatches, tokenize, isSentenceCase, _lists: { PLACES, ISSUES, PEOPLE, QUALIFIERS } };
 });

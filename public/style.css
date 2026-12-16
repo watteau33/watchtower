@@ -82,7 +82,7 @@ main { max-width: 760px; margin: 0 auto; padding: 4px 16px 72px; }
 .empty { margin: 48px 0; color: var(--dim); }
 
 /* toast */
-.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: baseline; gap: 14px; max-width: calc(100% - 32px); padding: 9px 14px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 0.88rem; z-index: 20; }
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: baseline; gap: 14px; width: max-content; max-width: calc(100% - 32px); padding: 9px 14px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 0.88rem; z-index: 20; }
 
 /* topics sheet */
 dialog { border: 0; border-left: 1px solid var(--line); padding: 0; background: var(--panel); color: var(--text); width: min(420px, 100vw); max-height: 100dvh; height: 100dvh; margin: 0 0 0 auto; }
@@ -121,6 +121,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
 /* search extras */
 .meta-row { display: flex; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; }
 .meta-row .meta { margin-right: 0; }
+.less-line { margin: 0 0 8px; }
+.less-line .link { font-size: inherit; padding: 4px 4px; }
 #follow-search { font-size: 0.82rem; padding: 0; margin-top: 12px; }
 #follow-search[aria-pressed="true"] { color: var(--hot); text-decoration: none; }
 .group { padding: 16px 0 6px; border-top: 1px solid var(--line); margin-top: 8px; color: var(--dim); font-size: 0.82rem; }
