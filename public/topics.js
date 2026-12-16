@@ -225,6 +225,43 @@
     return out;
   }
 
+  // Companies that are often the whole story, known even when no other headline names them.
+  const COMPANIES = ['Nvidia', 'Apple', 'Microsoft', 'Amazon', 'Google', 'Tesla', 'Netflix', 'Oracle', 'Intel', 'Boeing', 'Walmart', 'Disney', 'OpenAI', 'Anthropic', 'SpaceX', 'Motorola', 'Samsung'];
+  const NOT_ACRONYMS = new Set('WATCH LIVE NPR PBS NEW USA THE AND FOR NOT BREAKING VIDEO CEO'.split(' '));
+  /**
+   * Names used in a set of headlines, read from the ones written in sentence case, where capitals mean something.
+   * They let a headline that Capitalizes Every Word (or SHOUTS) be recognized too: "Inside Lavish G20 Summit".
+   */
+  function knownNames(titles) {
+    const out = new Set(COMPANIES);
+    const common = new Set(); // words also written in lowercase somewhere: "Now", "Week", "House" are not names
+    for (const title of titles) for (const t of tokenize(title)) if (t.raw === t.low) { common.add(t.low); common.add(t.sing); }
+    for (const title of titles) {
+      const tokens = tokenize(title);
+      if (!isSentenceCase(tokens)) continue;
+      for (const n of namesIn(tokens, new Set())) {
+        const t = tokens[n.at];
+        // One capitalized word that opens a sentence or a quotation is probably not a name.
+        const opens = n.len === 1 && (n.at === 0 || /(['"‘“]|[.?!:]['"’”]?\s*|[-–—|]\s+)$/.test(String(title).slice(0, t.start)));
+        if (!opens && !(n.len === 1 && (common.has(t.low) || common.has(t.sing)))) out.add(n.label);
+      }
+      for (const t of tokens) if (/^[A-Z]{3,5}$/.test(t.raw) && !NOT_ACRONYMS.has(t.raw)) out.add(t.raw);
+    }
+    return out;
+  }
+
+  /** Which of those names a headline mentions, longest first, as topics. Names the lists already cover are left to them. */
+  function namesFrom(title, names) {
+    const tokens = tokenize(title);
+    const hits = [];
+    for (const label of names) {
+      const parts = [['=' + label, '=' + label.toUpperCase()]];
+      if (parts[0].some((s) => findForm(tokens, compileSpelling(s)).length)) hits.push({ label, core: label, components: [label], parts, head: 0 });
+    }
+    hits.sort((a, b) => b.label.length - a.label.length);
+    return hits.filter((h, i) => !hits.slice(0, i).some((o) => o.label.includes(h.label)) && !extract(h.label).some((t) => isSubject(t) || isBroad(t)));
+  }
+
   const spellingsOf = (entry) => entry.forms.map((f) => (f.exact ? '=' : '') + f.words.join(' '));
 
   /**
@@ -313,5 +350,5 @@
     return null;
   }
 
-  return { extract, isSubject, isBroad, topicMatch, partMatches, tokenize, isSentenceCase, _lists: { PLACES, ISSUES, PEOPLE, QUALIFIERS } };
+  return { extract, isSubject, isBroad, knownNames, namesFrom, topicMatch, partMatches, tokenize, isSentenceCase, _lists: { PLACES, ISSUES, PEOPLE, QUALIFIERS } };
 });

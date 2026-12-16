@@ -305,9 +305,10 @@
    * Set a vote on a story (1, -1, or 0 to clear). The vote is always recorded on the story itself.
    * Recognizable topics in its headline learn from it too, and remember which vote taught them.
    * A headline with no clear topic teaches nothing beyond the story vote.
+   * `names` (from knownNames) helps with headlines that name nothing recognizable on their own.
    * Topics you already follow are left to the follow (returned as `followed`). Mutates prefs.
    */
-  function voteStory(prefs, story, value, now = Date.now()) {
+  function voteStory(prefs, story, value, now = Date.now(), names = null) {
     const prev = prefs.storyVotes[story.id] || 0;
     const next = prev === value ? 0 : value; // clicking the active vote clears it
     if (next === 0) delete prefs.storyVotes[story.id];
@@ -325,12 +326,16 @@
 
     const learned = [];
     const followed = [];
-    for (const t of topicsFor(story.title)) {
+    const topics = topicsFor(story.title);
+    if (names && !topics.some((t) => !Topics.isBroad(t))) {
+      for (const t of Topics.namesFrom(story.title, names).slice(0, 2)) topics.unshift({ ...t, key: topicKey(t.label), named: true });
+    }
+    for (const t of topics) {
       const f = followFor(prefs, t);
       if (f) { followed.push(f); continue; }
       if (next === 0) continue;
       const e = prefs.learned[t.key] || (prefs.learned[t.key] = { label: t.label, parts: t.parts, head: t.head, adj: 0, votes: [] });
-      e.votes.push({ id: story.id, title: story.title, v: next, at: now });
+      e.votes.push({ id: story.id, title: story.title, v: next, at: now, ...(t.named ? { named: true } : {}) });
       if (e.votes.length > MAX_VOTES_PER_TOPIC) e.votes = e.votes.slice(-MAX_VOTES_PER_TOPIC);
       learned.push(t.label);
     }
@@ -478,7 +483,7 @@
     const score = learnedScore(e);
     if (score >= 0) return null;
     if (score <= -2 || e.adj < 0) return 'hidden';
-    return e.votes.some((v) => v.v < 0 && mainTopicKeys(v.title).has(key)) ? 'hidden' : 'lowered';
+    return e.votes.some((v) => v.v < 0 && (v.named || mainTopicKeys(v.title).has(key))) ? 'hidden' : 'lowered';
   }
 
   /** A function that says why a story is hidden by Less (a short label), or null if it isn't. */
@@ -613,7 +618,7 @@
   return {
     STORAGE_KEY, defaultPrefs, keepPrevious, retryLabel, sanitizePrefs, matches, topicKey, topicsFor, learnedScore, nudgeLearned, forgetLearned, legacyWords, clearLegacyWords, parseTerms, queryVariants, searchQuery,
     normalizeUrl, titleKey, itemKeys, dedupe, isFollowing, tickerOf,
-    lessFilter, lessState, sameEvent, activeFollows,
+    knownNames: Topics.knownNames, lessFilter, lessState, sameEvent, activeFollows,
     voteStory, voteTopic, addFollow, addFollows, removeFollow,
     scoreItem, withTimes, pruneFirstSeen, rank, latest, search, timeAgo,
   };

@@ -518,9 +518,13 @@
     if (b) b.setAttribute('aria-pressed', String(v));
   }
 
+  /** Names seen in the headlines loaded right now. */
+  const feedNames = () => WT.knownNames(((S.data && S.data.items) || []).concat(S.follow.items, S.search.results.flatMap((r) => r.items)).map((i) => i.title));
+
   function onVote(it, value) {
     const before = S.prefs.storyVotes[it.id] || 0;
-    const r = WT.voteStory(S.prefs, it, value);
+    const names = feedNames();
+    const r = WT.voteStory(S.prefs, it, value, Date.now(), names);
     save();
     const row = document.querySelector('.row[data-id="' + it.id + '"]');
     setPressed(row, 'up', r.vote === 1);
@@ -549,7 +553,7 @@
         r.followed.forEach((f) => WT.removeFollow(S.prefs, f));
         // With the follow gone, count this vote again, and hide what was just unfollowed.
         WT.voteStory(S.prefs, it, -1);
-        WT.voteStory(S.prefs, it, -1);
+        WT.voteStory(S.prefs, it, -1, Date.now(), feedNames());
         r.followed.flatMap((f) => WT.topicsFor(f)).forEach((t) => WT.nudgeLearned(S.prefs, t.key, -1));
         save();
         render();
@@ -558,7 +562,7 @@
       return;
     }
     toast(text, { label: 'Undo', fn: () => {
-      if (S.prefs.storyVotes[it.id] === -1) WT.voteStory(S.prefs, it, before === 1 ? 1 : -1);
+      if (S.prefs.storyVotes[it.id] === -1) WT.voteStory(S.prefs, it, before === 1 ? 1 : -1, Date.now(), feedNames());
       save();
       render();
     } }, 8000);

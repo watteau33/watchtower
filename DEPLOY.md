@@ -8,7 +8,7 @@ This guide covers putting Watchtower online, using it on your iPhone, updating i
 |---|---|---|
 | **Your Mac** (`~/Documents/watchtower`) | Where you edit the code and try changes (`npm start`) | Free |
 | **GitHub** (the `watchtower` repository on your account) | Keeps every version of the code. Uploading or editing files there publishes the site | Free |
-| **Vercel** (Hobby plan, project `watchtower`) | Runs the live website at **https://watchtower-flax.vercel.app**. Every change on GitHub's `main` branch deploys automatically in about a minute | Free |
+| **Vercel** (Hobby plan, project `watchtower`) | Runs the live website at **https://watchtower-cdu8.vercel.app**. Every change on GitHub's `main` branch deploys automatically in about a minute | Free |
 | **Supabase** | Not used yet. `supabase/schema.sql` is a draft for syncing follows and bookmarks between devices later (see `docs/ROADMAP.md`) | Free tier when you get to it |
 
 The live site doesn't use your Mac at all. Once it's deployed, your Mac can be off.
@@ -48,7 +48,9 @@ Press **Cmd-Shift-.** again in Finder to hide hidden files again.
 1. Go to **vercel.com** and sign up or log in **with GitHub** (Hobby plan, free).
 2. **Add New → Project**, then **Import** the `watchtower` repository. If it isn't listed, click "Adjust GitHub App Permissions" and give Vercel access to it.
 3. Leave every setting as it is: `vercel.json` already sets them (no install or build step; the site is the `public` folder plus the four functions in `api/`).
-4. Click **Deploy**. About a minute later you get an address like `https://watchtower-xxxx.vercel.app`. (Already done: **https://watchtower-flax.vercel.app**.)
+4. Click **Deploy**. About a minute later you get an address like `https://watchtower-xxxx.vercel.app`. (Already done: **https://watchtower-cdu8.vercel.app**.)
+
+If the build fails with "The pattern api/headlines.js defined in functions doesn't match any Serverless Functions", Vercel guessed the wrong project type: check that `vercel.json` contains `"framework": null`, or set **Settings → Build and Deployment → Framework Preset** to **Other**, then redeploy.
 
 If the site shows Vercel's "404: NOT_FOUND" on every page, the files aren't at the top level of the repository on GitHub: check that `api`, `lib`, `public` and `vercel.json` appear on the repository's main page.
 
@@ -56,7 +58,7 @@ Optional: under **Settings → Domains** you can rename the free address (for ex
 
 ### 5. Add it to your iPhone
 
-1. Open **https://watchtower-flax.vercel.app** in **Safari** on the iPhone.
+1. Open **https://watchtower-cdu8.vercel.app** in **Safari** on the iPhone.
 2. Tap **Share**, then **Add to Home Screen**, then **Add**.
 
 Watchtower opens full screen with its tower icon. The Home Screen app keeps its own follows and bookmarks, separate from Watchtower opened in a Safari tab, so pick one way and stick with it.

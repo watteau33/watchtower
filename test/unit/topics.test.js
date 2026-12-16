@@ -108,6 +108,30 @@ test('learned topics survive a save and reload, junk is dropped', () => {
   assert.deepEqual(junk.learned, {});
 });
 
+test('names in other headlines help with ones that Capitalize Every Word', () => {
+  const now = Date.parse('2026-12-16T12:00:00Z');
+  const feed = [
+    '5 Wildest Details from Deep-Dive Inside Lavish G20 Summit...',
+    'Protests planned as the G20 opens in Miami',
+    'What leaders want from the G20 this week',
+    'Baker opens shop. Now she has a line out the door',
+    'Musical About Love Returns. Now He Has to Defend It.',
+    'NVIDIA LOSES HALF OF VALUE IN WEEKS!',
+    'Chip rally fades as Nvidia slips again',
+  ].map((title, i) => ({ id: 'n' + i, title }));
+  const names = WT.knownNames(feed.map((i) => i.title));
+  assert.ok(names.has('G20'));
+  assert.ok(!names.has('Now'));
+  const hiddenAfter = (i) => {
+    const p = WT.sanitizePrefs(JSON.parse(JSON.stringify((() => { const q = WT.defaultPrefs(); WT.voteStory(q, feed[i], -1, now, names); return q; })())));
+    const f = WT.lessFilter(p, now);
+    return feed.filter((x) => f(x)).map((x) => x.id);
+  };
+  assert.deepEqual(hiddenAfter(0), ['n0', 'n1', 'n2']);
+  assert.deepEqual(hiddenAfter(5), ['n5', 'n6']);
+  assert.deepEqual(hiddenAfter(4), ['n4']);
+});
+
 test('a learned topic lifts related stories in For you', () => {
   const NOW = Date.parse('2026-11-26T12:00:00Z');
   const p = WT.defaultPrefs();

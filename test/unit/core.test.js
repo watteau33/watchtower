@@ -37,6 +37,81 @@ test('voting a story up/down shifts related stories, and toggling clears', () =>
   assert.deepEqual(p.storyVotes, {});
 });
 
+const hiddenIds = (p, items) => { const f = WT.lessFilter(p, NOW); return items.filter((i) => f(i)).map((i) => i.id); };
+
+test('Less hides the story and its subject, and only lowers the people in it', () => {
+  const p = WT.defaultPrefs();
+  const items = [
+    mk('a', 'Trump raises tariffs on steel', 1),
+    mk('b', 'New tariff hits furniture makers', 1),
+    mk('c', 'Trump visits Ohio factory', 1),
+    mk('d', 'Orchestra opens its winter season', 9),
+  ];
+  WT.voteStory(p, items[0], -1, NOW);
+  assert.deepEqual(hiddenIds(p, items), ['a', 'b']);
+  assert.equal(WT.lessState('donaldtrump', p.learned.donaldtrump), 'lowered');
+  assert.deepEqual(WT.rank(prep([items[2], items[3]], p), p, NOW).map((x) => x.id), ['d', 'c'], 'pushed under older news');
+  WT.voteStory(p, items[2], -1, NOW); // a second Less on the same person hides them
+  assert.deepEqual(hiddenIds(p, items), ['a', 'b', 'c']);
+  WT.voteStory(p, items[2], -1, NOW);
+  WT.voteStory(p, items[0], -1, NOW); // undo both
+  assert.deepEqual(hiddenIds(p, items), []);
+  assert.deepEqual(p.lessStories, []);
+});
+
+test('Less on a story with only broad names hides stories sharing two of them', () => {
+  const p = WT.defaultPrefs();
+  const items = [
+    mk('a', 'Russia and Ukraine begin second day of prisoner swap', 1),
+    mk('b', 'Ukraine drones reach deep into Russia', 1),
+    mk('c', 'Russia expels two diplomats', 1),
+  ];
+  WT.voteStory(p, items[0], -1, NOW);
+  assert.deepEqual(hiddenIds(p, items), ['a', 'b']);
+  // a less common name is hidden ahead of the famous one beside it
+  const q = WT.defaultPrefs();
+  const g = [mk('d', 'What leaders expect from Trump at the G20 summit', 1), mk('e', 'Protests planned as the G20 opens', 1), mk('f', 'Trump signs a bill', 1)];
+  WT.voteStory(q, g[0], -1, NOW);
+  assert.deepEqual(hiddenIds(q, g), ['d', 'e']);
+});
+
+test('Less with no clear topic hides the same event from other sources, for a while', () => {
+  const p = WT.defaultPrefs();
+  const s = mk('a', 'Man finds his lost dog after three years in the wilderness', 1);
+  const items = [s, mk('b', 'Lost dog found in wilderness after three years', 1), mk('c', 'Dog show crowns a new champion', 1)];
+  WT.voteStory(p, s, -1, NOW);
+  assert.deepEqual(hiddenIds(p, items), ['a', 'b']);
+  const back = WT.sanitizePrefs(JSON.parse(JSON.stringify(p)));
+  assert.deepEqual(hiddenIds(back, items), ['a', 'b'], 'survives a reload');
+  const later = WT.lessFilter(p, NOW + 30 * 24 * 36e5);
+  assert.equal(later(items[1]), null);
+});
+
+test('Less votes cast before this version also hide their subject', () => {
+  const p = WT.defaultPrefs();
+  WT.voteStory(p, mk('old', 'Ransomware attack hits banks', 1), -1, NOW);
+  delete p.lessStories;
+  const back = WT.sanitizePrefs(p);
+  assert.deepEqual(hiddenIds(back, [mk('n', 'Bank hackers strike again in data breach', 1)]), ['n']);
+});
+
+test('follows and Less', () => {
+  const p = WT.defaultPrefs();
+  WT.addFollow(p, 'Trump');
+  const r = WT.voteStory(p, mk('a', 'Trump visits Ohio factory', 1), -1, NOW);
+  assert.deepEqual(r.followed, ['Trump'], 'a follow is never hidden by accident');
+  const other = mk('b', 'Trump signs a bill', 1);
+  assert.deepEqual(hiddenIds(p, [other]), []);
+  WT.voteTopic(p, 'Trump', -1); // voted down by hand in Topics
+  assert.deepEqual(WT.activeFollows(p), [], 'no longer searched for');
+  assert.deepEqual(hiddenIds(p, [other]), ['b']);
+  // following something clears an earlier Less of it
+  const q = WT.defaultPrefs();
+  WT.voteStory(q, mk('c', 'New tariff hits furniture makers', 1), -1, NOW);
+  WT.addFollow(q, 'tariffs');
+  assert.deepEqual(hiddenIds(q, [mk('d', 'Tariffs on lumber doubled', 1)]), []);
+});
+
 test('Latest is strictly chronological', () => {
   const p = WT.defaultPrefs();
   WT.addFollow(p, 'Ukraine');
