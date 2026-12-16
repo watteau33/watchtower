@@ -1,0 +1,219 @@
+<title>Watchtower Preview</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: one narrow column of plain links. Dark, soft text, monospace, no chrome. */
+:root {
+  --bg: #141414;
+  --panel: #1a1a1a;
+  --text: #a9a69c;
+  --dim: #6f6d66;
+  --line: #262626;
+  --link: #8aa4b8;
+  --link-hover: #b3c6d4;
+  --visited: #8a7f99;
+  --hot: #b59a5c;
+  --down: #b36b62;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--text); font: 15px/1.5 var(--mono); padding-block: 0 72px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 760px; margin: 0 auto; }
+button { font: inherit; cursor: pointer; border: 0; background: none; padding: 0; color: var(--link); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+button:hover { color: var(--link-hover); }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.banner { margin: 14px 0 0; padding-left: 10px; border-left: 2px solid var(--hot); color: var(--hot); font-size: 0.85rem; }
+header { display: flex; align-items: baseline; gap: 18px; padding-top: 16px; flex-wrap: wrap; }
+.brand { color: var(--text); }
+input[type=search], input[type=text] { flex: 1; min-width: 8rem; height: 34px; padding: 0 2px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-size: 0.95rem; }
+input:focus { outline: none; border-bottom-color: var(--link); }
+input::placeholder { color: var(--dim); }
+.bar { display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap; padding: 10px 0 12px; border-bottom: 1px solid var(--line); }
+.bar .tabs { display: flex; gap: 16px; }
+.tabs [aria-selected=true] { color: var(--text); text-decoration: none; }
+.dim { color: var(--dim); }
+.sources { margin-left: auto; display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.85rem; }
+.sources button { color: var(--text); text-decoration: none; }
+.sources button:hover { text-decoration: underline; }
+.sources button[aria-pressed=false] { color: var(--dim); text-decoration: line-through; }
+.sources .down { color: var(--down); text-decoration: underline; }
+.notice { margin: 14px 0 0; padding-left: 10px; border-left: 2px solid var(--down); color: var(--down); font-size: 0.9rem; }
+.meta { margin: 16px 0 6px; font-size: 0.8rem; color: var(--dim); min-height: 1.2em; }
+ol { list-style: none; margin: 0; padding: 0; }
+.row { display: grid; grid-template-columns: 6.6rem minmax(0, 1fr); column-gap: 14px; padding: 9px 0; }
+.src { display: flex; flex-direction: column; font-size: 0.78rem; line-height: 1.35; padding-top: 3px; color: var(--dim); }
+.body { min-width: 0; }
+.hl { color: var(--link); text-underline-offset: 3px; text-decoration-thickness: 1px; line-height: 1.4; overflow-wrap: anywhere; }
+.hl:visited { color: var(--visited); }
+.hl:hover { color: var(--link-hover); text-decoration-thickness: 2px; }
+.why { margin: 2px 0 0; font-size: 0.78rem; color: var(--hot); }
+.acts { grid-column: 2; display: flex; gap: 14px; margin-top: 2px; }
+.acts button { font-size: 0.78rem; color: var(--dim); text-decoration: none; padding: 2px 0; }
+.acts button:hover { color: var(--text); text-decoration: underline; }
+.acts button[aria-pressed=true] { color: var(--hot); text-decoration: underline; }
+.follows { padding: 12px 0 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; font-size: 0.85rem; }
+.follows form { display: flex; }
+.follows input { width: 100%; }
+.opts { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; }
+.opts .label { color: var(--dim); }
+.opts button { color: var(--link); }
+.opts button[aria-pressed=true] { color: var(--hot); text-decoration: none; }
+.opts button[aria-pressed=true]::before { content: "\2713 "; }
+.opts .custom { color: var(--hot); }
+.opts .custom button { color: var(--dim); text-decoration: none; margin-left: 4px; }
+.empty { margin: 40px 0; color: var(--dim); }
+@media (max-width: 560px) {
+  .row { grid-template-columns: minmax(0, 1fr); }
+  .src { flex-direction: row; gap: 8px; padding: 0 0 2px; }
+  .acts { grid-column: 1; }
+  .sources { margin-left: 0; width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="wrap">
+  <p class="banner">Preview with sample headlines. The real app pulls live stories from your Mac. Search, follow, more, less and save all work here.</p>
+  <header>
+    <span class="brand">Watchtower</span>
+    <label class="sr" for="q" style="position:absolute;left:-9999px">Search headlines</label>
+    <input id="q" type="search" placeholder="Search headlines" autocomplete="off" spellcheck="false">
+  </header>
+  <div class="bar">
+    <nav class="tabs" role="tablist" aria-label="View">
+      <button role="tab" data-view="foryou">For you</button>
+      <button role="tab" data-view="latest">Latest</button>
+      <button role="tab" data-view="saved">Saved <span id="sc" class="dim"></span></button>
+    </nav>
+    <div class="sources" id="sources"></div>
+  </div>
+  <div class="follows">
+    <form id="ff" autocomplete="off">
+      <label for="fi" style="position:absolute;left:-9999px">Keywords to follow</label>
+      <input id="fi" type="text" maxlength="40" placeholder="Type a keyword and press Enter to follow it">
+    </form>
+    <div class="opts" id="opts"></div>
+  </div>
+  <p class="notice">Drudge Report is down (sample: HTTP 503). The other sources are still shown.</p>
+  <p class="meta" id="meta"></p>
+  <ol id="list"></ol>
+  <p class="empty" id="empty" hidden></p>
+</div>
+
+<script>
+(function () {
+  var H = 36e5, NOW = Date.now();
+  var SAMPLE = [
+    ['npr', 'NPR', 'Talks on a Ukraine ceasefire enter a second week', 2],
+    ['pbs', 'PBS', 'Senate panel schedules hearing on Epstein files', 9],
+    ['google', 'Reuters', 'Hospital network restores systems after cyberattacks', 4],
+    ['npr', 'NPR', 'Ice storm warning issued for the Upper Midwest', 1],
+    ['pbs', 'PBS', 'Holiday travel expected to set a new record', 3],
+    ['google', 'AP', 'Ukraine aid package heads to a floor vote', 5],
+    ['npr', 'NPR', 'Researchers track a new wave of phishing attacks', 7],
+    ['pbs', 'PBS', 'Teachers and districts weigh a four-day week', 11],
+    ['google', 'BBC', 'Central banks signal a pause on rate changes', 6],
+    ['npr', 'NPR', 'Archivists release newly digitized court records', 13],
+    ['google', 'Reuters', 'New AI rules draw criticism from developers', 8],
+    ['npr', 'NPR', 'Climate report warns of faster ice loss', 10]
+  ].map(function (r, i) {
+    return { id: 's' + i, source: r[0], label: r[1], title: r[3] ? r[2] : r[2], url: 'https://example.com/', time: NOW - r[3] * H, rank: i };
+  });
+  var SRC = [{ id: 'drudge', name: 'Drudge', down: true }, { id: 'npr', name: 'NPR' }, { id: 'pbs', name: 'PBS' }, { id: 'google', name: 'Google News' }];
+  var STOP = /^(the|and|for|with|from|into|after|over|new|a|of|on|to|in)$/;
+  var SUGGEST = ['Ukraine', 'cyberattacks', 'Epstein files', 'AI', 'climate'];
+  var P = { follows: [], votes: {}, story: {}, saved: [], hidden: [], view: 'foryou' };
+  try { var raw = JSON.parse(localStorage.getItem('wt-preview2')); if (raw && raw.follows) P = raw; } catch (e) {}
+  function persist() { try { localStorage.setItem('wt-preview2', JSON.stringify(P)); } catch (e) {} }
+  var Q = '';
+  function $(id) { return document.getElementById(id); }
+  function terms(t) { return t.toLowerCase().match(/[a-z]{4,}/g).filter(function (w) { return !STOP.test(w); }).map(function (w) { return w.replace(/s$/, ''); }); }
+  function hit(p, t) {
+    var w = p.toLowerCase().trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (w.length > 3 && /s$/.test(w)) w = w.slice(0, -1);
+    return new RegExp('(^|[^a-z])' + w + (p.length > 3 ? '' : '($|[^a-z])'), 'i').test(t);
+  }
+  function ago(t) { var m = Math.round((NOW - t) / 6e4); return m < 60 ? m + 'm ago' : Math.round(m / 60) + 'h ago'; }
+  function score(it) {
+    var s = 3 * Math.exp(-(NOW - it.time) / H / 12), why = [];
+    P.follows.forEach(function (f) { if (hit(f, it.title)) { s += 4; why.push(f); } });
+    Object.keys(P.votes).forEach(function (k) { if (hit(k, it.title)) s += 0.9 * P.votes[k]; });
+    s += 2.5 * (P.story[it.id] || 0);
+    return { s: s, why: why };
+  }
+  function items() {
+    var list = P.view === 'saved' ? SAMPLE.filter(function (i) { return P.saved.indexOf(i.id) > -1; })
+      : SAMPLE.filter(function (i) { return P.hidden.indexOf(i.source) < 0; });
+    list = list.map(function (i) { var c = score(i); return Object.assign({}, i, { sc: c.s, why: c.why }); });
+    if (P.view === 'latest') list.sort(function (a, b) { return b.time - a.time; });
+    else list.sort(function (a, b) { return b.sc - a.sc; });
+    var q = Q.toLowerCase().split(/\s+/).filter(Boolean);
+    return list.filter(function (i) { var h = (i.title + ' ' + i.label).toLowerCase(); return q.every(function (t) { return h.indexOf(t) > -1; }); });
+  }
+  function btn(txt, pressed, fn) { var b = document.createElement('button'); b.type = 'button'; b.textContent = txt; if (pressed != null) b.setAttribute('aria-pressed', pressed); b.onclick = fn; return b; }
+  function render() {
+    document.querySelectorAll('[role=tab]').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.view === P.view); });
+    $('sc').textContent = P.saved.length ? '(' + P.saved.length + ')' : '';
+    var s = $('sources'); s.textContent = '';
+    SRC.forEach(function (x) {
+      var b = btn(x.down ? x.name + ' is down' : x.name, x.down ? null : String(P.hidden.indexOf(x.id) < 0), function () {
+        if (x.down) return;
+        var i = P.hidden.indexOf(x.id); if (i > -1) P.hidden.splice(i, 1); else P.hidden.push(x.id); persist(); render();
+      });
+      if (x.down) b.className = 'down';
+      s.appendChild(b);
+    });
+    var o = $('opts'); o.textContent = '';
+    var lab = document.createElement('span'); lab.className = 'label'; lab.textContent = 'Try:'; o.appendChild(lab);
+    function has(t) { return P.follows.some(function (f) { return f.toLowerCase() === t.toLowerCase(); }); }
+    SUGGEST.forEach(function (t) {
+      o.appendChild(btn(t, String(has(t)), function () {
+        if (has(t)) P.follows = P.follows.filter(function (f) { return f.toLowerCase() !== t.toLowerCase(); }); else P.follows.unshift(t);
+        persist(); render();
+      }));
+    });
+    P.follows.filter(function (t) { return !SUGGEST.some(function (x) { return x.toLowerCase() === t.toLowerCase(); }); }).forEach(function (t) {
+      var c = document.createElement('span'); c.className = 'custom'; c.textContent = '\u2713 ' + t;
+      var x = btn('x', null, function () { P.follows.splice(P.follows.indexOf(t), 1); persist(); render(); });
+      x.setAttribute('aria-label', 'Stop following ' + t); c.appendChild(x); o.appendChild(c);
+    });
+    var list = items(), ol = $('list'); ol.textContent = '';
+    list.forEach(function (it) {
+      var li = document.createElement('li'); li.className = 'row';
+      var src = document.createElement('div'); src.className = 'src';
+      var nm = document.createElement('span'); nm.textContent = it.label;
+      var tm = document.createElement('span'); tm.textContent = ago(it.time);
+      src.append(nm, tm);
+      var body = document.createElement('div'); body.className = 'body';
+      var a = document.createElement('a'); a.className = 'hl'; a.href = it.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = it.title;
+      body.appendChild(a);
+      if (P.view === 'foryou' && it.why.length) { var w = document.createElement('p'); w.className = 'why'; w.textContent = 'Following ' + it.why.join(', '); body.appendChild(w); }
+      var acts = document.createElement('div'); acts.className = 'acts';
+      var v = P.story[it.id] || 0;
+      function vote(val) { return function () {
+        var prev = P.story[it.id] || 0, next = prev === val ? 0 : val, d = next - prev;
+        if (next) P.story[it.id] = next; else delete P.story[it.id];
+        terms(it.title).forEach(function (t) { P.votes[t] = Math.max(-5, Math.min(5, (P.votes[t] || 0) + d)); });
+        persist(); render();
+      }; }
+      var sv = P.saved.indexOf(it.id) > -1;
+      acts.append(
+        btn(v === 1 ? 'more ✓' : 'more', v === 1, vote(1)),
+        btn(v === -1 ? 'less ✓' : 'less', v === -1, vote(-1)),
+        btn(sv ? 'saved' : 'save', sv, function () { var i = P.saved.indexOf(it.id); if (i > -1) P.saved.splice(i, 1); else P.saved.unshift(it.id); persist(); render(); })
+      );
+      li.append(src, body, acts); ol.appendChild(li);
+    });
+    $('empty').hidden = list.length > 0;
+    $('empty').textContent = Q ? 'No headlines match “' + Q + '”.' : (P.view === 'saved' ? 'No saved stories yet. Use save on any headline.' : 'All sources are switched off.');
+    $('meta').textContent = Q ? list.length + ' match “' + Q + '”' : (P.view === 'saved' ? '' : list.length + ' sample headlines');
+  }
+  document.querySelectorAll('[role=tab]').forEach(function (b) { b.onclick = function () { P.view = b.dataset.view; persist(); render(); }; });
+  $('q').oninput = function (e) { Q = e.target.value.trim(); render(); };
+  $('ff').onsubmit = function (e) {
+    e.preventDefault(); var v = $('fi').value.replace(/\s+/g, ' ').trim();
+    if (v && !P.follows.some(function (f) { return f.toLowerCase() === v.toLowerCase(); })) { P.follows.unshift(v); persist(); }
+    $('fi').value = ''; render();
+  };
+  render();
+})();
+</script>
