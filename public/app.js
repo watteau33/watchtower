@@ -136,11 +136,11 @@
     const before = Object.keys(p.firstSeen).length;
     const ordered = order(pool(), p, now);
     let out = { local: ordered, fresh: [] };
-    // Less hides related stories from For you and Latest. A search still finds them, since it asks for them by name.
+    // Topics are kept short in For you and Latest. A search still finds them, since it asks for them by name.
     if (!S.query) {
-      const why = WT.lessFilter(p, now);
+      const left = WT.limitStories(ordered, p, now, p.view === 'foryou'); // More and follows are limited in For you; Less in both
       const hidden = [];
-      const kept = ordered.filter((it) => { const w = why(it); if (w) hidden.push(w); return !w; });
+      const kept = ordered.filter((it) => { const w = left.get(it.id); if (w) hidden.push(w); return !w; });
       out = { local: S.showLess ? ordered : kept, fresh: [], hidden };
     }
     if (S.query) {
@@ -342,7 +342,7 @@
     const names = [...counts].sort((a, b) => b[1] - a[1]).map(([w]) => w);
     const n = hidden.length;
     const more = names.length > 3 ? ' and ' + (names.length - 3) + ' more' : '';
-    box.append(n + (n === 1 ? ' story' : ' stories') + (S.showLess ? ' normally hidden by Less: ' : ' hidden by Less: ') + names.slice(0, 3).join(', ') + more + '. ');
+    box.append(n + (n === 1 ? ' story' : ' stories') + (S.showLess ? ' normally hidden to keep topics short: ' : ' hidden to keep topics short: ') + names.slice(0, 3).join(', ') + more + '. ');
     const show = el('button', 'link', S.showLess ? 'Hide them' : 'Show');
     show.type = 'button';
     show.addEventListener('click', () => { S.showLess = !S.showLess; render(); });
@@ -394,7 +394,7 @@
       else if (mode === 'saved') empty.textContent = 'No saved stories yet. Use the bookmark on any headline to keep it here.';
       else if (!S.data) empty.textContent = S.loading ? 'Loading headlines…' : 'No headlines yet. Check that the Watchtower server is running, then refresh.';
       else if (S.data.sources.every((s) => s.status === 'down')) empty.textContent = 'Every source is down right now. Try Refresh in a minute.';
-      else if (hidden.length) empty.textContent = 'Every story here is hidden by your Less votes. Use Show above to see them.';
+      else if (hidden.length) empty.textContent = 'Every story here is hidden to keep topics short. Use Show above to see them.';
       else empty.textContent = 'All sources are switched off. Turn one back on above.';
     }
   }
@@ -532,7 +532,8 @@
     if (r.vote === 0) { toast('Vote removed.'); return; }
     if (r.vote === -1) { onLess(it, r, before); return; }
     let text = 'More like this';
-    if (r.topics.length) text += '. Learned: ' + r.topics.join(', ') + '.';
+    if (r.topics.length) text += '. Showing the 3 newest stories from the last day about ' + r.topics.join(', ');
+    if (r.topics.length) text += '.';
     else if (r.followed.length) text += '. Already following ' + r.followed.join(', ') + '.';
     else text += '. No clear topic in this headline, so only this story was marked.';
     // Don't move rows under the cursor; offer to re-rank instead.
@@ -544,7 +545,10 @@
     const state = (label) => { const k = WT.topicKey(label); return S.prefs.learned[k] ? WT.lessState(k, S.prefs.learned[k]) : null; };
     const gone = r.topics.filter((t) => state(t) === 'hidden');
     const lower = r.topics.filter((t) => state(t) === 'lowered');
-    let text = gone.length ? 'Hiding stories about ' + gone.join(', ') + '.' : 'Hiding this story and others like it.';
+    const cap = (t) => (WT.learnedScore(S.prefs.learned[WT.topicKey(t)]) <= -2 ? 'only the newest story' : 'only the 2 newest stories');
+    let text = gone.length
+      ? gone.map((t) => 'Showing ' + cap(t) + ' about ' + t).join('. ') + ', from the last 3 days.'
+      : 'Hiding this story, and showing just one other like it.';
     if (lower.length) text += ' Fewer about ' + lower.join(', ') + '.';
     const inFeed = !S.query && S.prefs.view !== 'saved';
     if (inFeed) render();
@@ -615,7 +619,7 @@
     p.follows.forEach((f) => {
       const n = matchCount(f);
       fl.append(topicRow(
-        f, p.topicVotes[f] < 0 ? 'Paused and hidden' : n + (n === 1 ? ' headline now' : ' headlines now'), p.topicVotes[f] || 0,
+        f, p.topicVotes[f] < 0 ? 'Paused, ' + (p.topicVotes[f] <= -2 ? '1' : '2') + ' newest, last 3 days' : n + (n === 1 ? ' headline now' : ' headlines now') + ', 3 newest from the last day shown', p.topicVotes[f] || 0,
         () => { WT.voteTopic(p, f, 1); save(); renderTopics(); },
         () => { WT.voteTopic(p, f, -1); save(); renderTopics(); },
         () => { WT.removeFollow(p, f); save(); renderTopics(); },
@@ -633,7 +637,7 @@
     learned.forEach(([k, e, v]) => {
       const n = e.votes.length;
       const row = topicRow(
-        e.label, { hidden: 'Hidden', lowered: 'Pushed down' }[WT.lessState(k, e)] || null, v,
+        e.label, v > 0 ? '3 newest, last day' : { hidden: (v <= -2 ? '1' : '2') + ' newest, last 3 days', lowered: 'Pushed down' }[WT.lessState(k, e)] || null, v,
         () => { WT.nudgeLearned(p, k, 1); save(); renderTopics(); },
         () => { WT.nudgeLearned(p, k, -1); save(); renderTopics(); },
         () => { WT.forgetLearned(p, k); save(); renderTopics(); toast('Forgot ' + e.label + '. Your votes on those stories still count for the stories themselves.'); },

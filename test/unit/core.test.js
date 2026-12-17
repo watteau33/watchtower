@@ -112,6 +112,30 @@ test('follows and Less', () => {
   assert.deepEqual(hiddenIds(q, [mk('d', 'Tariffs on lumber doubled', 1)]), []);
 });
 
+const limited = (p, items, more = true) => { const m = WT.limitStories(prep(items, p), p, NOW, more); return items.filter((i) => m.has(i.id)).map((i) => i.id); };
+
+test('More keeps a topic to its 3 newest stories from the last day', () => {
+  const p = WT.defaultPrefs();
+  WT.voteStory(p, mk('v', 'New tariff hits furniture makers', 30), 1, NOW);
+  const items = [1, 2, 3, 4].map((h) => mk('t' + h, 'Tariffs rise on item ' + h, h)).concat(mk('old', 'Tariffs explained', 26), mk('x', 'Orchestra opens its season', 40));
+  assert.deepEqual(limited(p, items), ['t4', 'old']);
+  assert.deepEqual(limited(p, items, false), [], 'Latest is not limited by More');
+});
+
+test('follows are kept to 3 a day, and Less to 2 (then 1) from the last 3 days', () => {
+  const p = WT.defaultPrefs();
+  WT.addFollow(p, 'Ukraine');
+  const uk = [1, 5, 9, 13, 30].map((h) => mk('u' + h, 'Ukraine update number ' + h, h));
+  assert.deepEqual(limited(p, uk), ['u13', 'u30']);
+  const q = WT.defaultPrefs();
+  const g = [mk('g0', 'Crowds arrive as the G20 opens', 2), mk('g1', 'Leaders gather for the G20', 5), mk('g2', 'What the G20 means', 10), mk('g3', 'G20 security tightens', 20), mk('g4', 'G20 venue chosen', 80)];
+  const names = WT.knownNames(g.map((i) => i.title));
+  WT.voteStory(q, g[0], -1, NOW, names);
+  assert.deepEqual(limited(q, g), ['g0', 'g3', 'g4'], 'the voted story goes; the 2 newest others stay');
+  WT.voteStory(q, g[1], -1, NOW, names);
+  assert.deepEqual(limited(q, g), ['g0', 'g1', 'g3', 'g4'], 'a second Less leaves only the newest');
+});
+
 test('Latest is strictly chronological', () => {
   const p = WT.defaultPrefs();
   WT.addFollow(p, 'Ukraine');

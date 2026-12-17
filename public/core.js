@@ -504,6 +504,58 @@
     };
   }
 
+  // ---- keeping topics short ----------------------------------------------------
+  // No topic gets a whole column. A topic you asked for More of (or follow) shows its 3 newest stories from the last day.
+  // A topic you asked for Less of shows its 2 newest from the last 3 days, or 1 after a second Less.
+
+  const DAY = 24 * 36e5;
+  const LIMITS = { more: { cap: 3, age: DAY }, less: { cap: 2, age: 3 * DAY }, lessAgain: { cap: 1, age: 3 * DAY }, event: { cap: 1, age: 3 * DAY } };
+
+  /** The topics that are limited, Less ones first: [{ label, kind, cap, age, test(item) }]. */
+  function topicLimits(prefs, now = Date.now(), withMore = true) {
+    const out = [];
+    const viaFollow = (f, it) => matches(f, it.title) || (it.via || []).some((v) => topicKey(v) === topicKey(f));
+    for (const [k, e] of Object.entries(prefs.learned || {})) {
+      if (lessState(k, e) !== 'hidden') continue;
+      const again = learnedScore(e) <= -2; // a second Less also covers the broader part: all of Gaza, not just the Gaza ceasefire
+      out.push({ label: e.label, kind: 'less', ...LIMITS[again ? 'lessAgain' : 'less'], test: (it) => { const m = Topics.topicMatch(e, it.title); return m === 'full' || (!!m && again); } });
+    }
+    for (const f of prefs.follows) {
+      if (prefs.topicVotes[f] < 0) out.push({ label: f, kind: 'less', ...LIMITS[prefs.topicVotes[f] <= -2 ? 'lessAgain' : 'less'], test: (it) => viaFollow(f, it) });
+    }
+    for (const s of prefs.lessStories || []) {
+      if (now - s.at < LESS_STORY_MS) out.push({ label: 'stories like ones you marked Less', kind: 'less', ...LIMITS.event, test: (it) => sameEvent(s.title, it.title) || sharesTopics(s.title, it.title) });
+    }
+    if (withMore) {
+      for (const f of activeFollows(prefs)) out.push({ label: f, kind: 'more', ...LIMITS.more, test: (it) => viaFollow(f, it) });
+      Object.values(prefs.learned || {})
+        .filter((e) => learnedScore(e) > 0)
+        .sort((a, b) => learnedScore(b) - learnedScore(a))
+        .forEach((e) => out.push({ label: e.label, kind: 'more', ...LIMITS.more, test: (it) => Topics.topicMatch(e, it.title) === 'full' }));
+    }
+    return out;
+  }
+
+  /**
+   * Which stories to leave out so no topic takes over: a Map of story id -> the topic that left it out.
+   * Each story counts toward the first limited topic it belongs to (Less topics first), newest stories first.
+   * Stories you marked Less are always left out. `withMore` limits More and followed topics too (For you only).
+   */
+  function limitStories(items, prefs, now = Date.now(), withMore = true) {
+    const limits = topicLimits(prefs, now, withMore);
+    const used = new Map();
+    const out = new Map();
+    for (const it of items.slice().sort((a, b) => (b.t ?? b.time ?? 0) - (a.t ?? a.time ?? 0))) {
+      if (prefs.storyVotes[it.id] === -1) { out.set(it.id, 'stories you marked Less'); continue; }
+      const g = limits.find((l) => l.test(it));
+      if (!g) continue;
+      const n = used.get(g) || 0;
+      if (now - (it.t ?? it.time ?? now) > g.age || n >= g.cap) out.set(it.id, g.label);
+      else used.set(g, n + 1);
+    }
+    return out;
+  }
+
   // ---- ranking --------------------------------------------------------------
 
   const W = { recency: 3, halfLifeH: 12, follow: 4, followCap: 8, topic: 0.9, topicCap: 6, less: 3, story: 2.5 };
@@ -618,7 +670,7 @@
   return {
     STORAGE_KEY, defaultPrefs, keepPrevious, retryLabel, sanitizePrefs, matches, topicKey, topicsFor, learnedScore, nudgeLearned, forgetLearned, legacyWords, clearLegacyWords, parseTerms, queryVariants, searchQuery,
     normalizeUrl, titleKey, itemKeys, dedupe, isFollowing, tickerOf,
-    knownNames: Topics.knownNames, lessFilter, lessState, sameEvent, activeFollows,
+    knownNames: Topics.knownNames, limitStories, LIMITS, lessFilter, lessState, sameEvent, activeFollows,
     voteStory, voteTopic, addFollow, addFollows, removeFollow,
     scoreItem, withTimes, pruneFirstSeen, rank, latest, search, timeAgo,
   };
